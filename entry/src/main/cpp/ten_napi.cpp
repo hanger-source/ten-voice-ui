@@ -1,5 +1,9 @@
 #include <cmath>
 #include <cstring>
+#include <string>
+
+/** 由 jsvm_runner.cpp 提供。 */
+std::string RunScriptEntry(const std::string &code, const std::string &sandboxRoot);
 #include <cstdint>
 #include <cstdio>
 
@@ -199,6 +203,43 @@ napi_value NapiAudioClear(napi_env env, napi_callback_info info)
     return undef;
 }
 
+/**
+ * runScript(code) -> 执行结果；出错返回 "ERR: ..."。
+ * JSVM 是并发不安全接口，必须始终在同一个 JS 线程调用。
+ */
+napi_value NapiRunScript(napi_env env, napi_callback_info info)
+{
+    size_t argc = 2;
+    napi_value argv[2] = {nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+
+    std::string code;
+    std::string root;
+    if (argc >= 1) {
+        size_t length = 0;
+        napi_get_value_string_utf8(env, argv[0], nullptr, 0, &length);
+        if (length > 0) {
+            code.resize(length + 1);
+            napi_get_value_string_utf8(env, argv[0], &code[0], length + 1, &length);
+            code.resize(length);
+        }
+    }
+    if (argc >= 2) {
+        size_t length = 0;
+        napi_get_value_string_utf8(env, argv[1], nullptr, 0, &length);
+        if (length > 0) {
+            root.resize(length + 1);
+            napi_get_value_string_utf8(env, argv[1], &root[0], length + 1, &length);
+            root.resize(length);
+        }
+    }
+
+    const std::string result = RunScriptEntry(code, root);
+    napi_value out;
+    napi_create_string_utf8(env, result.c_str(), result.size(), &out);
+    return out;
+}
+
 napi_value NapiResetVad(napi_env env, napi_callback_info info)
 {
     ten_vad_reset(&g_vad);
@@ -216,6 +257,7 @@ napi_value Init(napi_env env, napi_value exports)
         {"audioReadInto", nullptr, NapiAudioReadInto, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"audioAvailable", nullptr, NapiAudioAvailable, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"audioClear", nullptr, NapiAudioClear, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"runScript", nullptr, NapiRunScript, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"resetVad", nullptr, NapiResetVad, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

@@ -18,6 +18,9 @@ export class HarmonyAsr {
   private sessionSeq: number = 0;
   /** 连续出错次数：超过上限就停止重启，避免无限风暴。 */
   private errorStreak: number = 0;
+  /** 最后一次拿到识别结果的时间；长语音会话静默失效时用来触发重建。 */
+  private lastResultAt: number = 0;
+  private watchdogTimer: number = -1;
   private restartTimer: number = -1;
   private stopped: boolean = false;
   private paused: boolean = false;
@@ -93,6 +96,7 @@ export class HarmonyAsr {
           console.info(`[HarmonyASR] onComplete ${sessionId}`);
           this.listening = false;
           this.errorStreak = 0;
+          this.lastResultAt = Date.now();
           // 短语音模式：一句说完会话结束，稍等一点再重开，保持"一直在听"
           this.scheduleRestart(120);
         },
@@ -122,6 +126,7 @@ export class HarmonyAsr {
         }
       });
       this.ready = true;
+    this.startWatchdog();
       console.info('[HarmonyASR] engine ready');
       return true;
     } catch (err) {
@@ -138,6 +143,44 @@ export class HarmonyAsr {
 
   isListening(): boolean {
     return this.listening;
+  }
+
+  /**
+   * 长语音会话会在多次识别后静默失效（没有 onComplete、没有 onError，
+   * 但也不再产生 partial/final）。超过 20 秒没有任何结果就重建会话。
+   */
+  private startWatchdog(): void {
+    if (this.watchdogTimer !== -1) {
+      return;
+    }
+    this.lastResultAt = Date.now();
+    this.watchdogTimer = setInterval(() => {
+      if (!this.listening || this.engine === null || this.stopped) {
+        return;
+      }
+      const idleMs: number = Date.now() - this.lastResultAt;
+      if (idleMs > 20000) {
+        console.warn(`[HarmonyASR] session silent for ${Math.round(idleMs / 1000)}s, rebuild`);
+        this.lastResultAt = Date.now();
+        this.restartSession();
+      }
+    }, 8000);
+  }
+
+  /** 强制重建当前会话（保留引擎）。 */
+  private restartSession(): void {
+    const engine: speechRecognizer.SpeechRecognitionEngine | null = this.engine;
+    if (engine === null) {
+      return;
+    }
+    this.listening = false;
+    try {
+      engine.finish(this.sessionId);
+      console.info('[HarmonyASR] session finished for rebuild');
+    } catch (err) {
+      console.info(`[HarmonyASR] rebuild finish threw: ${JSON.stringify(err)}`);
+    }
+    this.scheduleRestart(300);
   }
 
   /** 延迟重启，避免在错误回调里同步递归。 */
@@ -236,6 +279,10 @@ export class HarmonyAsr {
 
   shutdown(): void {
     this.stopped = true;
+    if (this.watchdogTimer !== -1) {
+      clearInterval(this.watchdogTimer);
+      this.watchdogTimer = -1;
+    }
     if (this.restartTimer !== -1) {
       clearTimeout(this.restartTimer);
       this.restartTimer = -1;

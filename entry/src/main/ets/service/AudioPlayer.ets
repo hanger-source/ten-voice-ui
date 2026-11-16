@@ -37,7 +37,7 @@ export class AudioPlayer {
     }
     try {
       const streamInfo: audio.AudioStreamInfo = {
-        samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_16000,
+        samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_24000,
         channels: audio.AudioChannel.CHANNEL_1,
         sampleFormat: audio.AudioSampleFormat.SAMPLE_FORMAT_S16LE,
         encodingType: audio.AudioEncodingType.ENCODING_TYPE_RAW
@@ -98,7 +98,7 @@ export class AudioPlayer {
       console.warn('[AudioPlayer] playback buffer full, frame dropped');
       return;
     }
-    const durationMs: number = (pcm.byteLength / 2 / 16000) * 1000;
+    const durationMs: number = (pcm.byteLength / 2 / 24000) * 1000;
     const base: number = Math.max(Date.now(), this.playingUntil);
     this.playingUntil = base + durationMs;
   }

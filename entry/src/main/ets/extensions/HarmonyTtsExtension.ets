@@ -4,6 +4,7 @@ import { PacketKind, PipelinePacket, StreamGroup } from '../core/PipelinePacket'
 import { StreamPipeline } from '../core/StreamPipeline';
 import { TenEnv } from '../core/TenEnv';
 import { TenMessage } from '../core/TenMessage';
+import { TtsExtensionLike } from '../core/TtsExtensionLike';
 import { HarmonyTts } from '../service/HarmonyTts';
 
 /** 一个文本块 → 一段音频：系统 TTS 的流式合成单元。 */
@@ -51,7 +52,7 @@ class TtsGroup implements StreamGroup {
  * 鸿蒙系统 TTS 扩展：消费 TEXT packet，产出 AUDIO packet。
  * 用系统离线合成，不经过网络。
  */
-export class HarmonyTtsExtension extends BaseExtension {
+export class HarmonyTtsExtension extends BaseExtension implements TtsExtensionLike {
   private tts: HarmonyTts = new HarmonyTts();
   private pipeline: StreamPipeline | null = null;
   private groupSeq: number = 0;

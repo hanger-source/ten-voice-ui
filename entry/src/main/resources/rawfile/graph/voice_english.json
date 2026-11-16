@@ -19,16 +19,15 @@
       "group": "llm",
       "property": {
         "model": "deepseek-flash",
-        "system_prompt": "You are a friendly English conversation partner. Reply in short spoken English, one to three sentences, no lists or markdown. Encourage the user to keep talking."
+        "system_prompt": "你是一个实时语音助手。回答要短、口语化，一次一到三句，不要用列表、标题或 Markdown。\n关于委托任务，必须严格遵守这个顺序：\n1. 需要外部信息或动手操作的事，先调用 can_handle 判断能不能办；\n2. 只有返回\"能做到\"，才可以对用户说\"好的，我去帮你办\"，然后调用 dispatch_task；\n3. 返回\"做不到\"就直接告诉用户办不到，绝对不要先承诺。\n不要自己编造实时信息，也不要假装正在办理。\n用户问进度时调用 query_task，问你能干什么时调用 list_capabilities。"
       }
     },
     {
       "name": "tts",
-      "addon": "HarmonyTTS",
+      "addon": "DeepSeekTTS",
       "group": "tts",
       "property": {
-        "language": "en-US",
-        "speed": 0.95
+        "voice_id": "stella"
       }
     },
     {
@@ -36,6 +35,22 @@
       "addon": "UIBridge",
       "group": "ui",
       "property": {}
+    },
+    {
+      "name": "task",
+      "addon": "Task",
+      "group": "task",
+      "property": {
+        "agent": "agent"
+      }
+    },
+    {
+      "name": "agent",
+      "addon": "Agent",
+      "group": "agent",
+      "property": {
+        "model": "deepseek-flash"
+      }
     }
   ],
   "connections": [
@@ -86,6 +101,12 @@
             "tts",
             "ui_bridge"
           ]
+        },
+        {
+          "name": "task_request",
+          "dest": [
+            "task"
+          ]
         }
       ]
     },
@@ -119,6 +140,12 @@
       "src": "tts",
       "dest": [
         "ui_bridge"
+      ]
+    },
+    {
+      "src": "task",
+      "dest": [
+        "llm"
       ]
     }
   ]

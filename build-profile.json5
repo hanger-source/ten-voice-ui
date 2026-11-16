@@ -1,0 +1,56 @@
+{
+  app: {
+    signingConfigs: [
+      {
+        name: 'default',
+        type: 'HarmonyOS',
+        material: {
+          certpath: '/Volumes/Lexar SSD/Home/fuhangbo/.ohos/config/default_ten-voice-ui_qKJZa4mQCH3sIEmCECrKXH9iBRCeu1Jf39rvrz7AiPk=.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001b8a196f1fa66712ba668f27ad70eca3dd7e27d4b1ea15c5911b53f683f8b4cf8b21ba36d15dd5e2',
+          profile: '/Volumes/Lexar SSD/Home/fuhangbo/.ohos/config/default_ten-voice-ui_qKJZa4mQCH3sIEmCECrKXH9iBRCeu1Jf39rvrz7AiPk=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: '/Volumes/Lexar SSD/Home/fuhangbo/.ohos/config/default_ten-voice-ui_qKJZa4mQCH3sIEmCECrKXH9iBRCeu1Jf39rvrz7AiPk=.p12',
+          storePassword: '0000001b8a196f1fa66712ba668f27ad70eca3dd7e27d4b1ea15c5911b53f683f8b4cf8b21ba36d15dd5e2',
+        },
+      },
+    ],
+    products: [
+      {
+        name: 'default',
+        signingConfig: 'default',
+        targetSdkVersion: '26.0.0',
+        compatibleSdkVersion: '26.0.0',
+        runtimeOS: 'HarmonyOS',
+        buildOption: {
+          strictMode: {
+            caseSensitiveCheck: true,
+            useNormalizedOHMUrl: true,
+          },
+        },
+      },
+    ],
+    buildModeSet: [
+      {
+        name: 'debug',
+      },
+      {
+        name: 'release',
+      },
+    ],
+  },
+  modules: [
+    {
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
+        {
+          name: 'default',
+          applyToProducts: [
+            'default',
+          ],
+        },
+      ],
+    },
+  ],
+}

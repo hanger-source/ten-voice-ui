@@ -32,7 +32,7 @@ struct Index {
       const atManager = abilityAccessCtrl.createAtManager();
       const permissions: Array<Permissions> = ['ohos.permission.MICROPHONE'];
       const result = await atManager.requestPermissionsFromUser(context, permissions);
-      console.info(`[Index] mic authResults=${JSON.stringify(result.authResults)}`);
+      console.info(`[Index] authResults=${JSON.stringify(result.authResults)}`);
     } catch (err) {
       console.error(`[Index] request mic permission failed: ${JSON.stringify(err)}`);
     }

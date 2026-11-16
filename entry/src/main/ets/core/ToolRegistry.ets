@@ -10,7 +10,11 @@ export interface TenTool {
   /** JSON Schema 形式的参数描述。 */
   readonly parameters: Record<string, Object>;
 
-  execute(args: Record<string, Object>): string;
+  /** 能力关键词：用于委托前判断"这活能不能接"，纯本地匹配。 */
+  readonly keywords: Array<string>;
+
+  /** 工具执行。允许异步（搜索、发短信等），同步工具返回 Promise.resolve 即可。 */
+  execute(args: Record<string, Object>): Promise<string>;
 }
 
 /** LLM 流式返回的一次工具调用（分片聚合后的完整结果）。 */
@@ -40,6 +44,24 @@ export class ToolRegistry {
 
   get(name: string): TenTool | undefined {
     return this.tools.get(name);
+  }
+
+  /** 工具列表（用于把能力清单注入 prompt）。 */
+  list(): Array<TenTool> {
+    const out: Array<TenTool> = [];
+    this.tools.forEach((tool: TenTool) => {
+      out.push(tool);
+    });
+    return out;
+  }
+
+  /** 能力清单文本：让模型知道自己能做什么，避免它说"我做不到"。 */
+  describe(): string {
+    const lines: Array<string> = [];
+    this.list().forEach((tool: TenTool) => {
+      lines.push(`- ${tool.name}：${tool.description}`);
+    });
+    return lines.join('\n');
   }
 
   /** 转成 OpenAI/DeepSeek 兼容的 tools 定义。 */

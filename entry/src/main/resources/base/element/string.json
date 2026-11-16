@@ -15,6 +15,10 @@
     {
       "name": "mic_reason",
       "value": "用于语音对话时采集你的声音并识别成文字"
+    },
+    {
+      "name": "contacts_reason",
+      "value": "用于按名字查找联系人，帮你拨号或发消息"
     }
   ]
 }

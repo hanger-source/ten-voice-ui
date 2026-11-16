@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 
 import { GraphDef, GraphRuntime } from '../core/GraphRuntime';
 import { GraphLoader } from '../core/GraphLoader';
@@ -6,7 +7,16 @@ import { InterruptionState } from '../core/InterruptionState';
 import { TenExtension } from '../core/Extension';
 import { DeepSeekLlmExtension } from '../extensions/DeepSeekLlmExtension';
 import { HarmonyAsrExtension } from '../extensions/HarmonyAsrExtension';
+import { AgentExtension } from '../extensions/AgentExtension';
+import { DeepSeekTtsExtension } from '../extensions/DeepSeekTtsExtension';
+import { TaskExtension } from '../extensions/TaskExtension';
+import { RunScriptTool } from '../extensions/tools/RunScriptTool';
+import { TenTool } from '../core/ToolRegistry';
+import { ToolCatalog } from '../core/ToolCatalog';
+import { TenScript } from '../service/TenScript';
+import { AgentCapability } from '../core/AgentCapability';
 import { HarmonyTtsExtension } from '../extensions/HarmonyTtsExtension';
+import { TtsExtensionLike } from '../core/TtsExtensionLike';
 import { MicExtension } from '../extensions/MicExtension';
 import { UiBridgeExtension, UiSink } from '../extensions/UiBridgeExtension';
 import { AudioPlayer } from '../service/AudioPlayer';
@@ -16,12 +26,22 @@ import { AudioPlayer } from '../service/AudioPlayer';
  * 对外只暴露 sendUserText / interrupt。
  */
 export class AppRuntime {
+  /** 进行中的委托任务数（供 query_task 工具读取，避免跨对象依赖）。 */
+  private static pendingTasks: number = 0;
+
+  static taskPendingCount(): number {
+    return AppRuntime.pendingTasks;
+  }
+
+  static setTaskPendingCount(count: number): void {
+    AppRuntime.pendingTasks = count;
+  }
   private static instance: AppRuntime | null = null;
 
   private graph: GraphRuntime | null = null;
   private bridge: UiBridgeExtension | null = null;
   private llm: DeepSeekLlmExtension | null = null;
-  private tts: HarmonyTtsExtension | null = null;
+  private tts: TtsExtensionLike | null = null;
   private mic: MicExtension | null = null;
   private asr: HarmonyAsrExtension | null = null;
   private lastAutoInterruptAt: number = 0;
@@ -33,6 +53,7 @@ export class AppRuntime {
   private player: AudioPlayer = new AudioPlayer();
   private interruption: InterruptionState = new InterruptionState();
   private started: boolean = false;
+  private uiContext: common.UIAbilityContext | null = null;
 
   static get(): AppRuntime {
     if (AppRuntime.instance === null) {
@@ -48,6 +69,11 @@ export class AppRuntime {
     if (this.started) {
       return true;
     }
+    this.uiContext = context;
+    this.registerAgentTools();
+    // 脚本引擎自检：JSVM 在部分设备/版本上可能不可用，先确认再让模型依赖它
+    console.info(`[AppRuntime] script engine: ${TenScript.run('return "bat=" + native.battery() + ",chg=" + native.charging() + ",net=" + native.network() + ",free=" + native.storage() + "MB,file=" + native.fs.read("probe.txt")', context.filesDir)}`);
+    this.loadCapabilityDocument(context);
     this.player.init().then((ok: boolean) => {
       console.info(`[AppRuntime] audio renderer ready=${ok}`);
     });
@@ -123,6 +149,35 @@ export class AppRuntime {
 
   isMicMuted(): boolean {
     return this.mic !== null && this.mic.isMuted();
+  }
+
+  /** 载入能力文档（判断任务时用这份摘要，不用工具 schema）。 */
+  private loadCapabilityDocument(context: common.UIAbilityContext): void {
+    try {
+      const bytes: Uint8Array = context.resourceManager.getRawFileContentSync('skills/capabilities.md');
+      const decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
+      AgentCapability.setDocument(decoder.decodeToString(bytes));
+    } catch (err) {
+      console.error(`[AppRuntime] load capabilities failed: ${JSON.stringify(err)}`);
+    }
+  }
+
+  /**
+   * Pi Agent 的能力在应用启动时统一注册。
+   * 新增一个工具只需要在这里加一行，Agent 自动就能用。
+   */
+  /**
+   * Pi Agent 的能力来自脚本环境里的 native 函数，不再注册一堆写死的工具。
+   * 这里只保留一个入口：跑脚本。
+   */
+  private registerAgentTools(): void {
+    if (ToolCatalog.names().length > 0) {
+      return;
+    }
+    ToolCatalog.register('run_script', (ctx: common.UIAbilityContext | null): TenTool => {
+      return new RunScriptTool(ctx);
+    });
+    console.info(`[AppRuntime] agent tools registered: ${ToolCatalog.names().join(',')}`);
   }
 
   setSink(sink: UiSink): void {
@@ -299,6 +354,23 @@ export class AppRuntime {
       const llm: DeepSeekLlmExtension = new DeepSeekLlmExtension(name, props, this.interruption);
       this.llm = llm;
       return llm;
+    }
+    if (addon === 'Task') {
+      const agentName: string = typeof props['agent'] === 'string' ? props['agent'] as string : 'agent';
+      const task: TaskExtension = new TaskExtension(name, props, agentName);
+      task.setReporter((taskId: string, status: string, summary: string) => {
+        console.info(`[AppRuntime] task ${taskId} -> ${status}`);
+      });
+      return task;
+    }
+    if (addon === 'Agent') {
+      // 联系人工具需要 UIAbilityContext
+      return new AgentExtension(name, props, this.uiContext);
+    }
+    if (addon === 'DeepSeekTTS') {
+      const tts: DeepSeekTtsExtension = new DeepSeekTtsExtension(name, props, this.interruption);
+      this.tts = tts;
+      return tts;
     }
     if (addon === 'HarmonyTTS') {
       const tts: HarmonyTtsExtension = new HarmonyTtsExtension(name, props, this.interruption);

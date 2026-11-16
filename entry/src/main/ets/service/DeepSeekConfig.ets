@@ -11,6 +11,7 @@ export class DeepSeekConfig {
   static readonly CHAT_PATH: string = '/v1/chat/completions';
   static readonly TTS_PATH: string = '/v1/tools/tts';
   static readonly ASR_PATH: string = '/v1/tools/asr';
+  static readonly SEARCH_PATH: string = '/v1/tools/search';
 
   /** 实测该 key 可用 deepseek-flash；另一档是 deepseek-v4-pro。 */
   static readonly DEFAULT_MODEL: string = 'deepseek-flash';
@@ -25,6 +26,10 @@ export class DeepSeekConfig {
 
   static ttsUrl(): string {
     return `${DeepSeekConfig.BASE_URL}${DeepSeekConfig.TTS_PATH}`;
+  }
+
+  static searchUrl(): string {
+    return `${DeepSeekConfig.BASE_URL}${DeepSeekConfig.SEARCH_PATH}`;
   }
 
   static asrUrl(): string {

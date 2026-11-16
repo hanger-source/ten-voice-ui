@@ -1,10 +1,16 @@
 import { SentenceSplitter } from '../common/SentenceSplitter';
 import { TenTool, ToolCall, ToolRegistry } from '../core/ToolRegistry';
 import { CurrentTimeTool } from './tools/CurrentTimeTool';
+import { CanHandleTool } from './tools/CanHandleTool';
+import { DispatchTaskTool } from './tools/DispatchTaskTool';
+import { ListCapabilitiesTool } from './tools/ListCapabilitiesTool';
+import { QueryTaskTool } from './tools/QueryTaskTool';
 import { BaseExtension } from '../core/Extension';
 import { InterruptionState } from '../core/InterruptionState';
+import { CommandResult, CommandStatus, PathTable } from '../core/PathTable';
 import { PacketKind, PipelinePacket, StreamGroup } from '../core/PipelinePacket';
 import { StreamPipeline } from '../core/StreamPipeline';
+import { AppRuntime } from '../runtime/AppRuntime';
 import { TenEnv } from '../core/TenEnv';
 import { TenMessage, TenMsgType } from '../core/TenMessage';
 import { ChatTurn } from '../service/DeepSeekConfig';
@@ -72,26 +78,40 @@ class LlmStreamGroup implements StreamGroup {
           this.finish(sink, onDone);
           return;
         }
-        const nextMessages: Array<ChatTurn> = messages.slice(0);
-        const assistantTurn: ChatTurn = new ChatTurn('assistant', '');
-        const defs: Array<Record<string, Object>> = [];
-        for (const call of toolCalls) {
-          // ArkTS 不允许无类型对象字面量，显式构造
-          const fn: Record<string, Object> = {};
-          fn['name'] = call.name;
-          fn['arguments'] = call.argumentsJson;
-          const def: Record<string, Object> = {};
-          def['id'] = call.id;
-          def['type'] = 'function';
-          def['function'] = fn;
-          defs.push(def);
-        }
-        assistantTurn.toolCalls = defs;
-        nextMessages.push(assistantTurn);
-        for (const call of toolCalls) {
-          nextMessages.push(ChatTurn.toolResult(call.id, this.executeTool(call)));
-        }
-        this.runRound(nextMessages, sink, onDone, onError, depth + 1);
+        // dispatch_task 是 fire-and-forget：发出即结束本轮，
+        // 否则工具返回值会被回填、模型再复述一次“我去查一下”
+        const isDispatch: boolean = toolCalls.some((call: ToolCall): boolean =>
+        call.name === 'dispatch_task');
+        this.collectToolResults(toolCalls).then((outputs: Array<string>) => {
+          if (isDispatch) {
+            if (this.fullText.trim().length === 0) {
+              // 模型这一轮没说话就派发了，补一句自然的话术
+              sink(PipelinePacket.text(this.id, this.sequence, '好的，我去看一下。', false));
+              this.sequence++;
+            }
+            this.finish(sink, onDone);
+            return;
+          }
+          const nextMessages: Array<ChatTurn> = messages.slice(0);
+          const assistantTurn: ChatTurn = new ChatTurn('assistant', '');
+          const defs: Array<Record<string, Object>> = [];
+          for (const call of toolCalls) {
+            const fn: Record<string, Object> = {};
+            fn['name'] = call.name;
+            fn['arguments'] = call.argumentsJson;
+            const def: Record<string, Object> = {};
+            def['id'] = call.id;
+            def['type'] = 'function';
+            def['function'] = fn;
+            defs.push(def);
+          }
+          assistantTurn.toolCalls = defs;
+          nextMessages.push(assistantTurn);
+          for (let i = 0; i < toolCalls.length; i++) {
+            nextMessages.push(ChatTurn.toolResult(toolCalls[i].id, outputs[i]));
+          }
+          this.runRound(nextMessages, sink, onDone, onError, depth + 1);
+        });
       },
       (reason: string) => {
         this.onFailed(reason);
@@ -100,7 +120,15 @@ class LlmStreamGroup implements StreamGroup {
     );
   }
 
-  private executeTool(call: ToolCall): string {
+  private async collectToolResults(calls: Array<ToolCall>): Promise<Array<string>> {
+    const outputs: Array<string> = [];
+    for (const call of calls) {
+      outputs.push(await this.executeTool(call));
+    }
+    return outputs;
+  }
+
+  private async executeTool(call: ToolCall): Promise<string> {
     const tool: TenTool | undefined = this.tools.get(call.name);
     if (tool === undefined) {
       return `没有名为 ${call.name} 的工具`;
@@ -108,8 +136,8 @@ class LlmStreamGroup implements StreamGroup {
     try {
       const args: Record<string, Object> = JSON.parse(call.argumentsJson.length > 0
         ? call.argumentsJson : '{}') as Record<string, Object>;
-      const result: string = tool.execute(args);
-      console.info(`[DeepSeekLLM] tool ${call.name} -> ${result}`);
+      const result: string = await tool.execute(args);
+      console.info(`[DeepSeekLLM] tool ${call.name} -> ${result.substring(0, 80)}`);
       return result;
     } catch (err) {
       const reason: string = err instanceof Error ? err.message : JSON.stringify(err);
@@ -147,6 +175,8 @@ export class DeepSeekLlmExtension extends BaseExtension {
   private interruption: InterruptionState;
   private envRef: TenEnv | null = null;
   private tools: ToolRegistry = new ToolRegistry();
+  /** 委托判断也是命令-结果配对，用同一套 PathTable。 */
+  private pathTable: PathTable = new PathTable('llm');
 
   constructor(name: string, properties: Record<string, Object>, interruption: InterruptionState) {
     super(name, properties);
@@ -158,6 +188,16 @@ export class DeepSeekLlmExtension extends BaseExtension {
     this.envRef = env;
     // 工具是扩展点：注册即可被模型调用，LLM 扩展本身不需要知道工具细节
     this.tools.register(new CurrentTimeTool());
+    // 委托链路的四个工具，职责分开：
+    //   感知能力 → 判断可行性 → 委托 → 查询进度
+    this.tools.register(new ListCapabilitiesTool());
+    this.tools.register(new CanHandleTool((goal: string): Promise<string> => {
+      return this.judgeCapability(goal);
+    }));
+    this.tools.register(new DispatchTaskTool((goal: string): string => {
+      return this.dispatchTask(goal);
+    }));
+    this.tools.register(new QueryTaskTool((): string => this.queryTaskStatus()));
     console.info(`[DeepSeekLLM] tools=${this.tools.size}`);
     const systemPrompt: string = this.getString('system_prompt',
       '你是一个实时语音助手。回答简短、口语化，一次说一到三句，不要用列表和 Markdown。');
@@ -179,6 +219,11 @@ export class DeepSeekLlmExtension extends BaseExtension {
     }
     this.history.push(new ChatTurn('user', text));
     this.trimHistory();
+    this.reply();
+  }
+
+  /** 基于当前历史生成一轮回复。 */
+  private reply(): void {
     if (this.pipeline === null) {
       return;
     }
@@ -209,6 +254,49 @@ export class DeepSeekLlmExtension extends BaseExtension {
     this.pipeline.submit(group);
   }
 
+  /**
+   * 判断能力：把原话经图发给 agent，由它用自己的模型判断。
+   * 这里只负责发命令 + 等结果，不在本地调模型。
+   */
+  private judgeCapability(goal: string): Promise<string> {
+    return new Promise<string>((resolve: (value: string) => void,
+      reject: (reason: Error) => void) => {
+      if (this.envRef === null) {
+        resolve('做不到');
+        return;
+      }
+      const cmd: TenMessage = TenMessage.command(this.name, 'judge_task', '');
+      cmd.withProperty('goal', goal);
+      cmd.destExtensions = ['agent'];
+      this.pathTable.createOutPath(cmd, (result: CommandResult) => {
+        resolve(result.summary);
+      });
+      this.envRef.sendMessage(cmd);
+    });
+  }
+
+  /** 查询委托出去的活现在怎么样（由 AppRuntime 维护的任务状态）。 */
+  private queryTaskStatus(): string {
+    const pending: number = AppRuntime.taskPendingCount();
+    if (pending === 0) {
+      return '目前没有在办的事';
+    }
+    return `还有 ${pending} 件事在办，办完会马上告诉你`;
+  }
+
+  /** 把任务目标发进图，由 task 节点转给 agent；立刻返回。 */
+  private dispatchTask(goal: string): string {
+    if (this.envRef === null) {
+      return '现在没法处理';
+    }
+    const cmd: TenMessage = TenMessage.command(this.name, 'task_request', '');
+    cmd.withProperty('goal', goal);
+    this.envRef.sendMessage(cmd);
+    console.info(`[DeepSeekLLM] dispatch task: ${goal}`);
+    // 不要让模型把"派发/后台"这些实现细节说给用户
+    return '好的，我先去查一下，有结果再跟你说';
+  }
+
   isBusy(): boolean {
     return this.pipeline !== null && this.pipeline.isBusy;
   }
@@ -220,7 +308,33 @@ export class DeepSeekLlmExtension extends BaseExtension {
     }
   }
 
+  /**
+   * 数据面：任务结果帧到达。
+   * 注入上下文后生成回复——StreamPipeline 本身串行，所以它会等当前回答说完再开口，
+   * 不需要额外的队列。
+   */
+  onPacket(env: TenEnv, from: string, packet: PipelinePacket): void {
+    if (from !== 'task' || packet.kind !== PacketKind.TEXT || !packet.endOfGroup) {
+      return;
+    }
+    if (!this.isRunning()) {
+      return;
+    }
+    const summary: string = packet.text;
+    console.info(`[DeepSeekLLM] task result frame in: ${summary.substring(0, 60)}`);
+    this.history.push(new ChatTurn('system',
+      `（你之前替用户留意的事有结果了：${summary}。` +
+      `用一句很自然的话把结论告诉用户，可以提一句查了什么，` +
+      `不要说"后台""任务""系统通知""已完成"这类词。）`));
+    this.trimHistory();
+    this.reply();
+  }
+
   onCmd(env: TenEnv, msg: TenMessage): void {
+    if (msg.type === TenMsgType.CMD_RESULT) {
+      this.pathTable.resolve(new CommandResult(msg.commandId, CommandStatus.DONE, msg.getString('summary')));
+      return;
+    }
     if (msg.name !== 'flush') {
       return;
     }

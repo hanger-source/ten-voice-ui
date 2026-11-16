@@ -6,6 +6,7 @@ import { TenEnv } from '../core/TenEnv';
 import { TenMessage } from '../core/TenMessage';
 import { DeepSeekConfig } from '../service/DeepSeekConfig';
 import { DeepSeekTts, DeepSeekTtsHandle } from '../service/DeepSeekTts';
+import { TtsExtensionLike } from '../core/TtsExtensionLike';
 
 /** 一个文本块 → 一段音频：DeepSeek TTS 的合成单元。 */
 class DeepSeekTtsGroup implements StreamGroup {
@@ -67,7 +68,7 @@ class DeepSeekTtsGroup implements StreamGroup {
  * 和系统 TTS 相比：音质更好、音色固定（stella/tide）、需要网络。
  * 输出 24kHz PCM，播放器按 24k 渲染。
  */
-export class DeepSeekTtsExtension extends BaseExtension {
+export class DeepSeekTtsExtension extends BaseExtension implements TtsExtensionLike {
   private pipeline: StreamPipeline | null = null;
   private groupSeq: number = 0;
   private interruption: InterruptionState;
@@ -111,7 +112,7 @@ export class DeepSeekTtsExtension extends BaseExtension {
   }
 
   /** 记下正在合成的文本，供回声判定使用。 */
-  recentSpokenText(): string {
+  getSpokenText(): string {
     return this.lastSpokenText;
   }
 

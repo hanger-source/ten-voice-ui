@@ -257,13 +257,18 @@ export class GraphRuntime {
   }
 
   private resolveDestinations(msg: TenMessage): Array<string> {
+    // 显式目的地优先：命令结果要回到发起方，不可能靠静态路由规则表达
+    if (msg.destExtensions.length > 0) {
+      return msg.destExtensions;
+    }
+
     const conn: ConnectionDef | undefined = this.routes.get(msg.srcExtension);
     if (conn === undefined) {
       return [];
     }
 
     let rules: Array<RouteRule>;
-    if (msg.type === TenMsgType.CMD) {
+    if (msg.type === TenMsgType.CMD || msg.type === TenMsgType.CMD_RESULT) {
       rules = conn.cmd;
     } else if (msg.type === TenMsgType.DATA) {
       rules = conn.data;
@@ -293,7 +298,7 @@ export class GraphRuntime {
       this.dropped++;
       return;
     }
-    if (msg.type === TenMsgType.CMD) {
+    if (msg.type === TenMsgType.CMD || msg.type === TenMsgType.CMD_RESULT) {
       ext.onCmd(env, msg);
     } else if (msg.type === TenMsgType.DATA) {
       ext.onData(env, msg);

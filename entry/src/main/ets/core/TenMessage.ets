@@ -4,6 +4,8 @@
  */
 export enum TenMsgType {
   CMD = 'CMD',
+  /** 命令结果：和发起命令的 commandId 配对（对齐 ten4j 的 CommandResult）。 */
+  CMD_RESULT = 'CMD_RESULT',
   DATA = 'DATA',
   AUDIO_FRAME = 'AUDIO_FRAME'
 }
@@ -16,6 +18,10 @@ export class TenMessage {
   destExtensions: Array<string>;
   properties: Record<string, Object>;
   timestamp: number;
+  /** 命令标识：CMD 发出时生成，CMD_RESULT 回传时带回（PathTable 的 key）。 */
+  commandId: string;
+  /** 父命令标识：任务拆成多个子命令时指向父任务。 */
+  parentCommandId: string;
   /** 仅 AUDIO_FRAME 使用。 */
   audioFrame: AudioFrameData | null;
 
@@ -27,7 +33,26 @@ export class TenMessage {
     this.destExtensions = [];
     this.properties = {};
     this.timestamp = Date.now();
+    this.commandId = '';
+    this.parentCommandId = '';
     this.audioFrame = null;
+  }
+
+  /** 发一条命令：生成 commandId 并带上父任务标识。 */
+  static command(src: string, name: string, parentCommandId: string): TenMessage {
+    const msg: TenMessage = new TenMessage(TenMsgType.CMD, name, src);
+    msg.commandId = `cmd-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+    msg.parentCommandId = parentCommandId;
+    return msg;
+  }
+
+  /** 回一条命令结果：commandId 必须和发起时一致。 */
+  static commandResult(src: string, commandId: string, status: string, summary: string): TenMessage {
+    const msg: TenMessage = new TenMessage(TenMsgType.CMD_RESULT, 'command_result', src);
+    msg.commandId = commandId;
+    msg.withProperty('status', status);
+    msg.withProperty('summary', summary);
+    return msg;
   }
 
   withProperty(key: string, value: Object): TenMessage {

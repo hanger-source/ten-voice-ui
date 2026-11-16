@@ -16,6 +16,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 add_library(tenrt SHARED
         ten_vad.c
         ten_ringbuf.c
-        ten_napi.cpp)
+        ten_napi.cpp
+        jsvm_runner.cpp)
 
-target_link_libraries(tenrt PUBLIC libace_napi.z.so libhilog_ndk.z.so)
+target_link_libraries(tenrt PUBLIC libace_napi.z.so libhilog_ndk.z.so libjsvm.so libohbattery_info.so)
