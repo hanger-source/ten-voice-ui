@@ -15,6 +15,9 @@
 #include "BasicServicesKit/ohbattery_info.h"
 #include <sys/statvfs.h>
 #include <ifaddrs.h>
+#include <sys/utsname.h>
+
+#include "deviceinfo.h"
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
@@ -134,6 +137,29 @@ JSVM_Value NativeNetwork(JSVM_Env env, JSVM_CallbackInfo info)
     }
     JSVM_Value out = nullptr;
     OH_JSVM_GetBoolean(env, connected, &out);
+    return out;
+}
+
+/** native.device()：设备类型（phone/tablet/tv/...）。 */
+JSVM_Value NativeDevice(JSVM_Env env, JSVM_CallbackInfo info)
+{
+    const char *deviceType = OH_GetDeviceType();
+    const std::string value = deviceType != nullptr ? deviceType : "unknown";
+    JSVM_Value out = nullptr;
+    OH_JSVM_CreateStringUtf8(env, value.c_str(), value.size(), &out);
+    return out;
+}
+
+/** native.system()：系统信息，返回 "sysname release machine"。 */
+JSVM_Value NativeSystem(JSVM_Env env, JSVM_CallbackInfo info)
+{
+    struct utsname uts;
+    std::string value = "unknown";
+    if (uname(&uts) == 0) {
+        value = std::string(uts.sysname) + " " + uts.release + " " + uts.machine;
+    }
+    JSVM_Value out = nullptr;
+    OH_JSVM_CreateStringUtf8(env, value.c_str(), value.size(), &out);
     return out;
 }
 
@@ -302,6 +328,18 @@ void InstallNativeObject(JSVM_Env env)
     JSVM_Value storageFn = nullptr;
     if (OH_JSVM_CreateFunction(env, "storage", 3, &storageCallback, &storageFn) == JSVM_OK) {
         OH_JSVM_SetNamedProperty(env, nativeObj, "storage", storageFn);
+    }
+
+    static JSVM_CallbackStruct deviceCallback = {NativeDevice, nullptr};
+    JSVM_Value deviceFn = nullptr;
+    if (OH_JSVM_CreateFunction(env, "device", 3, &deviceCallback, &deviceFn) == JSVM_OK) {
+        OH_JSVM_SetNamedProperty(env, nativeObj, "device", deviceFn);
+    }
+
+    static JSVM_CallbackStruct systemCallback = {NativeSystem, nullptr};
+    JSVM_Value systemFn = nullptr;
+    if (OH_JSVM_CreateFunction(env, "system", 3, &systemCallback, &systemFn) == JSVM_OK) {
+        OH_JSVM_SetNamedProperty(env, nativeObj, "system", systemFn);
     }
 
     static JSVM_CallbackStruct networkCallback = {NativeNetwork, nullptr};

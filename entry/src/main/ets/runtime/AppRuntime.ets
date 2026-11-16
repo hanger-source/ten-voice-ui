@@ -72,7 +72,7 @@ export class AppRuntime {
     this.uiContext = context;
     this.registerAgentTools();
     // 脚本引擎自检：JSVM 在部分设备/版本上可能不可用，先确认再让模型依赖它
-    console.info(`[AppRuntime] script engine: ${TenScript.run('return "bat=" + native.battery() + ",chg=" + native.charging() + ",net=" + native.network() + ",free=" + native.storage() + "MB,file=" + native.fs.read("probe.txt")', context.filesDir)}`);
+    console.info(`[AppRuntime] script engine: ${TenScript.run('return native.device() + "|" + native.system() + "|bat=" + native.battery()', context.filesDir)}`);
     this.loadCapabilityDocument(context);
     this.player.init().then((ok: boolean) => {
       console.info(`[AppRuntime] audio renderer ready=${ok}`);

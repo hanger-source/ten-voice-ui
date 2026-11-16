@@ -19,4 +19,4 @@ add_library(tenrt SHARED
         ten_napi.cpp
         jsvm_runner.cpp)
 
-target_link_libraries(tenrt PUBLIC libace_napi.z.so libhilog_ndk.z.so libjsvm.so libohbattery_info.so)
+target_link_libraries(tenrt PUBLIC libace_napi.z.so libhilog_ndk.z.so libjsvm.so libohbattery_info.so libdeviceinfo_ndk.z.so)
