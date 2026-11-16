@@ -1,0 +1,125 @@
+{
+  "name": "voice_english",
+  "nodes": [
+    {
+      "name": "mic",
+      "addon": "Mic",
+      "group": "io",
+      "property": {}
+    },
+    {
+      "name": "asr",
+      "addon": "HarmonyASR",
+      "group": "asr",
+      "property": {}
+    },
+    {
+      "name": "llm",
+      "addon": "DeepSeekLLM",
+      "group": "llm",
+      "property": {
+        "model": "deepseek-flash",
+        "system_prompt": "You are a friendly English conversation partner. Reply in short spoken English, one to three sentences, no lists or markdown. Encourage the user to keep talking."
+      }
+    },
+    {
+      "name": "tts",
+      "addon": "HarmonyTTS",
+      "group": "tts",
+      "property": {
+        "language": "en-US",
+        "speed": 0.95
+      }
+    },
+    {
+      "name": "ui_bridge",
+      "addon": "UIBridge",
+      "group": "ui",
+      "property": {}
+    }
+  ],
+  "connections": [
+    {
+      "extension": "ui_bridge",
+      "cmd": [
+        {
+          "name": "flush",
+          "dest": [
+            "llm",
+            "tts"
+          ]
+        }
+      ],
+      "data": [
+        {
+          "name": "user_text",
+          "dest": [
+            "llm"
+          ]
+        }
+      ]
+    },
+    {
+      "extension": "asr",
+      "data": [
+        {
+          "name": "user_text",
+          "dest": [
+            "llm",
+            "ui_bridge"
+          ]
+        },
+        {
+          "name": "user_partial",
+          "dest": [
+            "ui_bridge"
+          ]
+        }
+      ]
+    },
+    {
+      "extension": "llm",
+      "cmd": [
+        {
+          "name": "flush",
+          "dest": [
+            "tts",
+            "ui_bridge"
+          ]
+        }
+      ]
+    },
+    {
+      "extension": "tts",
+      "cmd": [
+        {
+          "name": "flush",
+          "dest": [
+            "ui_bridge"
+          ]
+        }
+      ]
+    }
+  ],
+  "packet_links": [
+    {
+      "src": "mic",
+      "dest": [
+        "asr"
+      ]
+    },
+    {
+      "src": "llm",
+      "dest": [
+        "tts",
+        "ui_bridge"
+      ]
+    },
+    {
+      "src": "tts",
+      "dest": [
+        "ui_bridge"
+      ]
+    }
+  ]
+}

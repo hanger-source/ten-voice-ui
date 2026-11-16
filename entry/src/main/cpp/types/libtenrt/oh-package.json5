@@ -1,0 +1,6 @@
+{
+  "name": "libtenrt.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "ten4j-style native runtime: runloop, ringbuf, resampler, vad"
+}

@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "实时语音对话助手"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "实时对话"
+    },
+    {
+      "name": "mic_reason",
+      "value": "用于语音对话时采集你的声音并识别成文字"
+    }
+  ]
+}

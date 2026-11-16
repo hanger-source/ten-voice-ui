@@ -1,0 +1,76 @@
+{
+  "name": "voice",
+  "nodes": [
+    {
+      "name": "mic",
+      "addon": "Mic",
+      "group": "io",
+      "property": {}
+    },
+    {
+      "name": "asr",
+      "addon": "HarmonyASR",
+      "group": "asr",
+      "property": {}
+    },
+    {
+      "name": "llm",
+      "addon": "DeepSeekLLM",
+      "group": "llm",
+      "property": {
+        "model": "deepseek-flash",
+        "system_prompt": "你是一个实时语音助手。回答要短、口语化，一次一到三句，不要用列表、标题或 Markdown。用户可能随时打断你。"
+      }
+    },
+    {
+      "name": "tts",
+      "addon": "HarmonyTTS",
+      "group": "tts",
+      "property": {
+        "language": "zh-CN",
+        "speed": 1.0
+      }
+    },
+    {
+      "name": "ui_bridge",
+      "addon": "UIBridge",
+      "group": "ui",
+      "property": {}
+    }
+  ],
+  "connections": [
+    {
+      "extension": "ui_bridge",
+      "cmd": [
+        { "name": "flush", "dest": ["llm", "tts"] }
+      ],
+      "data": [
+        { "name": "user_text", "dest": ["llm"] }
+      ]
+    },
+    {
+      "extension": "asr",
+      "data": [
+        { "name": "user_text", "dest": ["llm", "ui_bridge"] },
+        { "name": "user_partial", "dest": ["ui_bridge"] }
+      ]
+    },
+    {
+      "extension": "llm",
+      "cmd": [
+        { "name": "flush", "dest": ["tts", "ui_bridge"] }
+      ]
+    },
+    {
+      "extension": "tts",
+      "cmd": [
+        { "name": "flush", "dest": ["ui_bridge"] }
+      ]
+    }
+  ],
+  "packet_links": [
+    { "src": "mic", "dest": ["asr"] },
+    { "src": "llm", "dest": ["tts", "ui_bridge"] },
+    { "src": "tts", "dest": ["ui_bridge"] }
+  ]
+}
